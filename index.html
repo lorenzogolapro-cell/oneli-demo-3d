@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="fr" data-bg="blanc" data-da="studio">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Box Oneli · démo 3D</title>
+<style>
+  :root { --bg:#F7F7FF; --ink:#0B0B0B; --violet:#7D5DFA; --lavande:#CBC9F3; --mute:rgba(11,11,11,.6); --hair:rgba(11,11,11,.16); --panel:rgba(247,247,255,.86);
+          --ui:-apple-system,"Helvetica Neue",Arial,sans-serif; --mono:ui-monospace,"SF Mono",Menlo,monospace; }
+  [data-bg="noir"], [data-bg="violet"] { --ink:#F7F7FF; --mute:rgba(247,247,255,.66); --hair:rgba(247,247,255,.24); }
+  [data-bg="noir"] { --panel:rgba(11,11,11,.82); }
+  [data-bg="violet"] { --panel:rgba(90,60,210,.72); }
+  [data-bg="lavande"] { --panel:rgba(203,201,243,.78); }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html, body { background:var(--bg); color:var(--ink); font-family:var(--ui); -webkit-font-smoothing:antialiased; transition:background .35s; }
+  html[data-da="technique"], html[data-da="knolling"] {
+    background-image:linear-gradient(var(--hair) 1px, transparent 1px), linear-gradient(90deg, var(--hair) 1px, transparent 1px);
+    background-size:48px 48px; background-position:center center; }
+  html[data-da="technique"] { background-size:32px 32px; }
+  canvas#gl { position:fixed; inset:0; width:100vw; height:100dvh; display:block; touch-action:pan-y; }
+  body.drag canvas#gl { cursor:grab; touch-action:none; } body.drag.dragging canvas#gl { cursor:grabbing; }
+  .head { position:fixed; left:20px; top:18px; font:500 11px/1.5 var(--mono); letter-spacing:.08em; text-transform:uppercase; color:var(--mute); pointer-events:none; z-index:2; }
+  .head b { color:var(--ink); font-weight:500; }
+  .fps { position:fixed; right:20px; top:18px; font:400 11px var(--mono); color:var(--mute); font-variant-numeric:tabular-nums; z-index:2; }
+  .panel { position:fixed; left:20px; bottom:20px; width:312px; max-height:calc(100dvh - 40px); overflow:auto; background:var(--panel); backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px);
+           border:1px solid var(--hair); padding:16px; z-index:5; }
+  .panel h2 { font:500 11px var(--mono); letter-spacing:.08em; text-transform:uppercase; color:var(--mute); margin:0 0 10px; }
+  .panel h2 + .grp { margin-bottom:16px; }
+  .grp { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+  .grp button { font:500 13px var(--ui); color:var(--ink); background:transparent; border:1px solid var(--hair); padding:9px 8px; text-align:left; cursor:pointer; min-height:40px; }
+  .grp button:last-child:nth-child(odd) { grid-column:1 / -1; }
+  .grp button[aria-pressed="true"] { background:var(--ink); color:var(--bg); border-color:var(--ink); }
+  .grp button:focus-visible, .sw button:focus-visible, input:focus-visible, .toggle:focus-visible { outline:2px solid var(--violet); outline-offset:2px; }
+  [data-bg="violet"] .grp button:focus-visible, [data-bg="violet"] .sw button:focus-visible { outline-color:var(--ink); }
+  label.row { display:grid; grid-template-columns:84px 1fr 38px; align-items:center; gap:10px; font:400 12px var(--ui); margin-bottom:8px; }
+  label.row output { font:400 11px var(--mono); color:var(--mute); text-align:right; font-variant-numeric:tabular-nums; }
+  label.row[hidden] { display:none; }
+  input[type=range] { width:100%; accent-color:var(--violet); height:24px; }
+  [data-bg="violet"] input[type=range] { accent-color:var(--ink); }
+  .sw { display:flex; gap:8px; margin-top:12px; align-items:center; }
+  .sw span { font:400 12px var(--ui); width:84px; }
+  .sw button { width:32px; height:32px; border:1px solid var(--hair); cursor:pointer; }
+  .sw button[aria-pressed="true"] { box-shadow:0 0 0 2px var(--bg), 0 0 0 3px var(--ink); }
+  .hint { font:400 12px/1.45 var(--ui); color:var(--mute); margin-top:14px; min-height:34px; }
+  .pal { display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; margin-top:14px; padding-top:12px; border-top:1px solid var(--hair); }
+  .pal div { font:400 9px/1.3 var(--mono); color:var(--mute); letter-spacing:.02em; }
+  .pal i { display:block; height:14px; border:1px solid var(--hair); margin-bottom:4px; }
+  .toggle { display:none; position:fixed; right:16px; bottom:16px; z-index:6; font:500 12px var(--mono); letter-spacing:.06em; text-transform:uppercase;
+            background:var(--ink); color:var(--bg); border:0; padding:12px 14px; min-height:44px; }
+  .spacer { height:400vh; display:none; } body.scroll .spacer { display:block; }
+  .steps { display:none; position:relative; z-index:1; pointer-events:none; } body.scroll .steps { display:block; }
+  .steps p { position:absolute; right:8vw; font:400 clamp(20px,2.6vw,34px)/1.15 var(--ui); letter-spacing:-.02em; max-width:11em; text-wrap:balance; }
+  .steps small { display:block; font:500 11px var(--mono); letter-spacing:.08em; text-transform:uppercase; color:var(--mute); margin-bottom:10px; }
+  .dim { position:fixed; left:0; top:0; display:none; font:400 11px var(--mono); letter-spacing:.06em; color:var(--violet); white-space:nowrap; pointer-events:none; transform:translate(-50%,-50%); z-index:2; }
+  [data-bg="violet"] .dim { color:var(--ink); }
+  html[data-da="technique"] .dim { display:block; }
+  .load { position:fixed; left:50%; top:50%; transform:translate(-50%,-50%); font:500 11px var(--mono); letter-spacing:.08em; text-transform:uppercase; color:var(--mute); z-index:3; }
+  .err { position:fixed; inset:0; display:none; place-items:center; padding:24px; text-align:center; font:400 15px/1.5 var(--ui); z-index:9; background:var(--bg); }
+  @media (max-width:700px) {
+    .panel { left:0; right:0; bottom:0; width:auto; max-height:72dvh; border-left:0; border-right:0; border-bottom:0; padding:14px 16px 18px; transform:translateY(0); transition:transform .25s; }
+    body.closed .panel { transform:translateY(100%); }
+    .toggle { display:block; } body:not(.closed) .toggle { bottom:auto; top:44px; }
+    .steps p { right:16px; left:16px; max-width:none; font-size:22px; }
+    .fps { display:none; }
+  }
+  @media (prefers-reduced-motion:reduce) { html, body, .panel { transition:none; } }
+</style>
+<script type="importmap">
+{ "imports": { "three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+               "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }
+</script>
+</head>
+<body class="closed">
+<canvas id="gl" aria-label="Box Oneli en 3D"></canvas>
+<div class="head"><b>Oneli · Box 5G</b><br>Démo 3D temps réel · maquette Studio Gola<br>Palette décembre 2026</div>
+<div class="fps" id="fps" aria-hidden="true"></div>
+<div class="dim" id="dim-h">187,5 mm</div>
+<div class="dim" id="dim-w">105 mm</div>
+
+<div class="steps" aria-hidden="true">
+  <p style="top:60vh"><small>01</small>La box tourne avec le défilement de la page.</p>
+  <p style="top:170vh"><small>02</small>Un tour complet, ou moins : c'est le réglage « amplitude ».</p>
+  <p style="top:280vh"><small>03</small>Elle s'arrête là où la page s'arrête.</p>
+</div>
+<div class="spacer"></div>
+
+<button class="toggle" id="toggle" aria-expanded="false" aria-controls="panel">Réglages</button>
+<section class="panel" id="panel" aria-label="Réglages">
+  <h2>Direction artistique</h2>
+  <div class="grp" id="das">
+    <button data-da="studio" aria-pressed="true">Studio neutre</button>
+    <button data-da="sequence" aria-pressed="false">Séquence et répétition</button>
+    <button data-da="technique" aria-pressed="false">Plan technique</button>
+    <button data-da="knolling" aria-pressed="false">Knolling et trame</button>
+    <button data-da="xerox" aria-pressed="false">Xerox</button>
+  </div>
+  <h2>Mouvement</h2>
+  <div class="grp" id="modes">
+    <button data-m="scroll" aria-pressed="false">Scroll</button>
+    <button data-m="curseur" aria-pressed="false">Curseur</button>
+    <button data-m="glisser" aria-pressed="true">Glisser</button>
+    <button data-m="flottement" aria-pressed="false">Flottement</button>
+    <button data-m="auto" aria-pressed="false">Rotation automatique</button>
+  </div>
+  <label class="row">Vitesse <input type="range" id="vitesse" min="0.1" max="3" step="0.05" value="1"><output id="o-vitesse">1,00</output></label>
+  <label class="row">Amplitude <input type="range" id="amplitude" min="0.1" max="2" step="0.05" value="1"><output id="o-amplitude">1,00</output></label>
+  <label class="row">Inertie <input type="range" id="inertie" min="0" max="1" step="0.02" value="0.5"><output id="o-inertie">0,50</output></label>
+  <label class="row" id="row-trame" hidden>Trame <input type="range" id="trame" min="2.5" max="9" step="0.5" value="4"><output id="o-trame">4,0</output></label>
+  <div class="sw" id="fonds"><span>Fond</span>
+    <button data-bg="blanc" style="background:#F7F7FF" aria-label="Fond blanc" aria-pressed="true"></button>
+    <button data-bg="lavande" style="background:#CBC9F3" aria-label="Fond lavande" aria-pressed="false"></button>
+    <button data-bg="violet" style="background:#7D5DFA" aria-label="Fond violet" aria-pressed="false"></button>
+    <button data-bg="noir" style="background:#0B0B0B" aria-label="Fond noir" aria-pressed="false"></button>
+  </div>
+  <p class="hint" id="hint"></p>
+  <div class="pal" aria-label="Palette Oneli décembre 2026">
+    <div><i style="background:#7D5DFA"></i>Violet<br>#7D5DFA</div>
+    <div><i style="background:#CBC9F3"></i>Lavande<br>#CBC9F3</div>
+    <div><i style="background:#0B0B0B"></i>Noir<br>#0B0B0B</div>
+    <div><i style="background:#F7F7FF"></i>Blanc<br>#F7F7FF</div>
+  </div>
+</section>
+<div class="load" id="load" role="status">Chargement de la box…</div>
+<div class="err" id="err"></div>
+
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);
+const MODEL = 'model/ONELI_box_web_v04_meshopt.glb';   // ONELI_box_web_v04_meshopt.glb
+// Palette Oneli, décembre 2026 (mail d'Antoine du 4 déc.) : le violet remplace le jaune pour les accents, fonds noir ou blanc, lavande en complément.
+const PAL = { violet:'#7D5DFA', lavande:'#CBC9F3', noir:'#0B0B0B', blanc:'#F7F7FF' };
+const BG = { blanc:PAL.blanc, lavande:PAL.lavande, violet:PAL.violet, noir:PAL.noir };
+const INK = { blanc:PAL.noir, lavande:PAL.noir, violet:PAL.blanc, noir:PAL.blanc };
+const HINTS = {
+  scroll:'Faites défiler la page : la box tourne avec le scroll.',
+  curseur:'Déplacez le curseur (ou le doigt) : la box s\'incline vers lui.',
+  glisser:'Cliquez et glissez pour la faire tourner librement.',
+  flottement:'Au repos, la box flotte et oscille doucement.',
+  auto:'Rotation continue, comme un présentoir.' };
+const HINTS_DA = {
+  studio:'Studio neutre : la base commune à toutes les pistes.',
+  sequence:'Une box seule, puis la caméra recule et révèle la série.',
+  technique:'Arêtes, cotes, fond quadrillé : pour la page caractéristiques.',
+  knolling:'Vue du dessus, à plat, sur trame : pour la catégorie design.',
+  xerox:'Trame de points fins et proches, comme une photocopie.' };
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const $ = (id) => document.getElementById(id);
+const P = { da:'studio', mode:'glisser', vitesse:1, amplitude:1, inertie:.5, trame:4, bg:'blanc' };
+const srgb = (hex) => new THREE.Vector3(parseInt(hex.slice(1, 3), 16) / 255, parseInt(hex.slice(3, 5), 16) / 255, parseInt(hex.slice(5, 7), 16) / 255);
+
+const canvas = $('gl');
+let renderer;
+try { renderer = new THREE.WebGLRenderer({ canvas, antialias:true, alpha:true }); }
+catch (e) { fail('Ce navigateur ne peut pas afficher la 3D (WebGL indisponible).'); throw e; }
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.toneMapping = THREE.NeutralToneMapping;      // Khronos PBR Neutral : le blanc reste blanc, le violet reste juste
+renderer.toneMappingExposure = 1.3;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+const scene = new THREE.Scene();
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.03).texture;
+scene.environmentIntensity = 0.85;
+const camera = new THREE.PerspectiveCamera(28, 1, 0.01, 20);
+const key = new THREE.DirectionalLight(0xffffff, 2.2);
+key.position.set(0.35, 0.7, 0.45); key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048); key.shadow.radius = 6; key.shadow.bias = -0.0002;
+Object.assign(key.shadow.camera, { left:-.9, right:.9, top:.9, bottom:-.9, near:.1, far:3 });
+scene.add(key);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(6, 6), new THREE.ShadowMaterial({ opacity:.2 }));
+ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+
+const pivot = new THREE.Group(); scene.add(pivot);       // rotation Y + inclinaison autour du centre de la box
+const tilt = new THREE.Group(); pivot.add(tilt);
+const seqGroup = new THREE.Group(); scene.add(seqGroup); seqGroup.visible = false;     // séquence et répétition
+const knolGroup = new THREE.Group(); scene.add(knolGroup); knolGroup.visible = false;  // knolling
+const dimGroup = new THREE.Group(); tilt.add(dimGroup); dimGroup.visible = false;      // cotes du plan technique
+let H = 0.1875, W = 0.105, baseYaw = 0, ready = false, box = null, meshes = [], logo = null;
+const seqItems = [], knolItems = [];
+
+new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load(MODEL, (g) => {
+  box = g.scene;
+  box.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.userData.mat = o.material; meshes.push(o); } });
+  const bb = new THREE.Box3().setFromObject(box); H = bb.max.y - bb.min.y; W = Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z);
+  logo = box.getObjectByName('ONELI_logo');
+  if (logo) { const c = new THREE.Box3().setFromObject(logo).getCenter(new THREE.Vector3()); baseYaw = -Math.atan2(c.x, c.z); }
+  box.position.y = -H / 2; tilt.add(box); pivot.position.y = H / 2;     // pivot au centre : l'inclinaison ne fait pas glisser la base
+  buildSequence(); buildKnolling(); buildDims();
+  ready = true; $('load').remove(); resize(); setDA(P.da, true);
+}, undefined, () => fail('Le modèle ne se charge pas. Rechargez la page.'));
+
+function fail(msg) { $('load')?.remove(); const e = $('err'); e.textContent = msg; e.style.display = 'grid'; }
+
+// --- clones (géométrie et matériaux partagés : une seule copie en mémoire)
+function cloneBox() { const c = box.clone(); c.position.y = -H / 2; return c; }
+const SEQ = () => innerWidth < 700 ? { cols:5, rows:2, sx:0.16, sz:0.2 } : { cols:7, rows:3, sx:0.165, sz:0.21 };
+function buildSequence() {
+  const s = SEQ();
+  for (let r = 0; r < s.rows; r++) for (let c = 0; c < s.cols; c++) {
+    const x = (c - (s.cols - 1) / 2) * s.sx, z = -(r - (s.rows - 1) / 2) * s.sz;
+    if (Math.abs(x) < 1e-6 && Math.abs(z) < 1e-6) continue;           // la box principale occupe le centre
+    const p = new THREE.Group(); p.position.set(x, H / 2, z);
+    const t = new THREE.Group(); p.add(t); t.add(cloneBox());
+    p.userData = { delay:Math.hypot(x, z) * 2.2 }; seqGroup.add(p); seqItems.push({ p, t });
+  }
+}
+function knolItem(x, z, yaw, lie) {
+  const outer = new THREE.Group(); outer.position.set(x, 0, z); outer.userData.yaw = yaw;
+  const w = new THREE.Group(); outer.add(w);
+  const inner = cloneBox(); inner.position.y = -H / 2; inner.rotation.y = baseYaw; w.add(inner);
+  if (lie === 'face') { w.rotation.x = -Math.PI / 2; w.position.y = W / 2; }        // logo vers le haut
+  else if (lie === 'dos') { w.rotation.x = Math.PI / 2; w.position.y = W / 2; }     // dos vers le haut
+  else { w.position.y = H / 2; }                                                     // debout
+  knolGroup.add(outer); knolItems.push(outer);
+}
+function buildKnolling() {
+  const g = 0.03, half = W / 2, L = H / 2;
+  knolItem(0, 0, 0, 'face');                                   // couchée, logo vers le ciel, dans la longueur
+  knolItem(0, L + g + half, Math.PI / 2, 'face');              // couchée, tournée de 90°
+  knolItem(-(half + g + half), 0, 0, 'debout');                // debout : on voit le dessus
+  knolItem(half + g + half, 0, 0, 'dos');                      // couchée, dos visible
+}
+const dimMat = new THREE.LineBasicMaterial({ color:0xffffff });
+function seg(a, b) { return new THREE.Line(new THREE.BufferGeometry().setFromPoints([a, b]), dimMat); }
+function buildDims() {
+  const V = (x, y, z) => new THREE.Vector3(x, y, z), o = 0.028, t = 0.006, hw = W / 2, hh = H / 2;
+  dimGroup.add(seg(V(hw + o, -hh, hw), V(hw + o, hh, hw)), seg(V(hw + o - t, -hh, hw), V(hw + o + t, -hh, hw)), seg(V(hw + o - t, hh, hw), V(hw + o + t, hh, hw)));
+  dimGroup.add(seg(V(-hw, -hh - o, hw), V(hw, -hh - o, hw)), seg(V(-hw, -hh - o - t, hw), V(-hw, -hh - o + t, hw)), seg(V(hw, -hh - o - t, hw), V(hw, -hh - o + t, hw)));
+  dimGroup.userData = { h:V(hw + o, 0, hw), w:V(0, -hh - o, hw) };
+}
+
+// --- plan technique : surfaces plates couleur papier + arêtes à l'encre, logo en violet
+const flatMat = new THREE.MeshBasicMaterial({ polygonOffset:true, polygonOffsetFactor:1, polygonOffsetUnits:1 });
+const edgeMat = new THREE.LineBasicMaterial();
+const logoMat = new THREE.MeshBasicMaterial();
+const hullMat = new THREE.ShaderMaterial({ uniforms:{ color:{ value:srgb(PAL.noir) } }, side:THREE.BackSide,     // silhouette : coque inversée, décalée le long des normales
+  vertexShader:`void main(){ vec3 p = position + normalize(normal) * 0.0007; gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); }`,
+  fragmentShader:`uniform vec3 color; void main(){ gl_FragColor = vec4(color, 1.0); }` });
+let edgesBuilt = false;
+function buildEdges() {
+  if (edgesBuilt) return; edgesBuilt = true;
+  for (const m of meshes) {
+    const g = new THREE.Group(); g.visible = false; m.add(g); m.userData.line = g;
+    if (m !== logo) g.add(new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry, 22), edgeMat));
+    const h = new THREE.Mesh(m.geometry, hullMat); g.add(h);
+  }
+}
+function setTechnique(on) {
+  if (on) buildEdges();
+  for (const m of meshes) { m.material = on ? (m === logo ? logoMat : flatMat) : m.userData.mat; if (m.userData.line) m.userData.line.visible = on; m.castShadow = !on; }
+  ground.visible = !on; dimGroup.visible = on;
+}
+
+// --- xerox : rendu dans une cible, puis trame de points à l'écran
+const rt = new THREE.WebGLRenderTarget(2, 2, { type:THREE.HalfFloatType, samples:4 });
+const quadScene = new THREE.Scene(), quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+const htMat = new THREE.ShaderMaterial({
+  uniforms:{ tDiffuse:{ value:rt.texture }, res:{ value:new THREE.Vector2(2, 2) }, cell:{ value:4 }, ink:{ value:srgb(PAL.noir) }, paper:{ value:srgb(PAL.blanc) }, invert:{ value:0 }, exposure:{ value:1.3 } },
+  vertexShader:`void main(){ gl_Position = vec4(position.xy, 0.0, 1.0); }`,
+  fragmentShader:`precision highp float;
+    uniform sampler2D tDiffuse; uniform vec2 res; uniform float cell, invert, exposure; uniform vec3 ink, paper;
+    float lum(vec2 p){ vec3 c = clamp(texture2D(tDiffuse, p / res).rgb * exposure, 0.0, 1.0); return pow(dot(c, vec3(0.2126, 0.7152, 0.0722)), 1.0 / 2.2); }
+    void main(){
+      vec2 p = gl_FragCoord.xy; float a = 0.7853982;
+      mat2 R = mat2(cos(a), -sin(a), sin(a), cos(a)), Ri = mat2(cos(a), sin(a), -sin(a), cos(a));
+      vec2 q = R * p; vec2 c = (floor(q / cell) + 0.5) * cell; vec2 cp = Ri * c;
+      float l = 0.0; for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) l += lum(cp + vec2(float(i), float(j)) * cell * 0.3);
+      l /= 9.0; l = clamp((l - 0.22) / 0.62, 0.0, 1.0);          // contraste photocopie : les blancs sautent, les ombres bouchent
+      float dark = invert > 0.5 ? l : 1.0 - l; dark = pow(dark, 1.15); if (dark < 0.02) dark = 0.0;
+      float rad = sqrt(dark) * cell * 0.74; float d = length(q - c);
+      float cov = 1.0 - smoothstep(rad - 0.7, rad + 0.7, d);
+      gl_FragColor = vec4(mix(paper, ink, cov), 1.0);
+    }` });
+quadScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), htMat));
+
+// --- caméra : une cible par direction artistique, rattrapée en douceur (c'est le « changement de caméra » de la séquence)
+const camCur = { pos:new THREE.Vector3(0, 0.12, 0.8), look:new THREE.Vector3(0, 0.09, 0) }, camTgt = { pos:new THREE.Vector3(), look:new THREE.Vector3() };
+function framing() {
+  const w = innerWidth, h = innerHeight, portrait = w < 700, tanv = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)), aspect = w / h;
+  let pos, look;
+  if (P.da === 'sequence') {
+    const s = SEQ(), gw = (s.cols - 1) * s.sx + W, gd = (s.rows - 1) * s.sz;
+    const dist = Math.max((gw / 2 + 0.16) / (tanv * aspect), (H * 1.7) / tanv) + gd / 2;
+    pos = new THREE.Vector3(0, H * 1.6, dist); look = new THREE.Vector3(0, H * 0.42, 0);
+  } else if (P.da === 'knolling') {
+    const ex = W * 3 + 0.06, ez = H + W + 0.03, cz = (H / 2 + 0.03 + W / 2) / 2;
+    const dist = Math.max((ex / 2 + 0.06) / (tanv * aspect), (ez / 2 + 0.06) / tanv) + H;   // + H : les objets sont posés au-dessus du sol, donc plus près de la caméra
+    pos = new THREE.Vector3(0, dist, cz + dist * 0.04); look = new THREE.Vector3(0, 0, cz);
+  } else {
+    const extra = P.da === 'technique' ? 1.18 : 1;
+    const dist = (H * (portrait ? 1.55 : 1.25) * extra) / tanv;
+    pos = new THREE.Vector3(0, H * 0.62, dist); look = new THREE.Vector3(0, H * (portrait ? 0.36 : 0.5), 0);
+  }
+  camTgt.pos.copy(pos); camTgt.look.copy(look);
+}
+function resize() {
+  const w = innerWidth, h = innerHeight, portrait = w < 700;
+  renderer.setSize(w, h, false); camera.aspect = w / h;
+  const db = renderer.getDrawingBufferSize(new THREE.Vector2()); rt.setSize(db.x, db.y); htMat.uniforms.res.value.copy(db);
+  camera.setViewOffset(w, h, portrait ? 0 : P.mode === 'scroll' && P.da !== 'knolling' ? w * 0.14 : P.da === 'sequence' ? -w * 0.06 : 0, 0, w, h);   // scroll : la box à gauche du texte ; séquence : décalée du panneau
+  camera.updateProjectionMatrix(); framing();
+}
+addEventListener('resize', resize);
+
+// --- état du mouvement : une cible (yaw, pitch, y) que la box rattrape avec plus ou moins d'inertie
+const cur = { yaw:0, pitch:0, y:0 }, tgt = { yaw:0, pitch:0, y:0 };
+let mx = 0, my = 0, dragging = false, lastX = 0, lastY = 0, vel = 0, autoYaw = 0, t0 = performance.now(), time = 0, seqT = 0;
+
+addEventListener('pointermove', (e) => {
+  mx = (e.clientX / innerWidth) * 2 - 1; my = (e.clientY / innerHeight) * 2 - 1;
+  if (dragging) { const dx = e.clientX - lastX, dy = e.clientY - lastY; lastX = e.clientX; lastY = e.clientY;
+    tgt.yaw += dx * 0.008; vel = dx * 0.008; tgt.pitch = THREE.MathUtils.clamp(tgt.pitch + dy * 0.004, -0.5, 0.5); }
+});
+canvas.addEventListener('pointerdown', (e) => { if (P.mode !== 'glisser') return; dragging = true; lastX = e.clientX; lastY = e.clientY;
+  canvas.setPointerCapture(e.pointerId); document.body.classList.add('dragging'); });
+const up = () => { dragging = false; document.body.classList.remove('dragging'); };
+canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
+canvas.addEventListener('keydown', (e) => { if (P.mode !== 'glisser') return;
+  if (e.key === 'ArrowLeft') tgt.yaw -= 0.3; if (e.key === 'ArrowRight') tgt.yaw += 0.3; });
+canvas.tabIndex = 0;
+
+function scrollProgress() { const max = document.documentElement.scrollHeight - innerHeight; return max > 0 ? scrollY / max : 0; }
+const smooth = (x) => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
+
+function update(dt) {
+  time += dt * P.vitesse;
+  if (P.mode === 'scroll') { tgt.yaw = scrollProgress() * Math.PI * 2 * P.amplitude; tgt.pitch = 0; tgt.y = 0; }
+  else if (P.mode === 'curseur') { tgt.yaw = mx * 0.7 * P.amplitude; tgt.pitch = my * 0.28 * P.amplitude; tgt.y = 0; }
+  else if (P.mode === 'glisser') { if (!dragging) { tgt.yaw += vel; vel *= Math.pow(0.02 + P.inertie * 0.9, dt * 6); tgt.pitch *= Math.pow(0.2, dt); } tgt.y = 0; }
+  else if (P.mode === 'flottement') { tgt.y = Math.sin(time * 1.2) * H * 0.045 * P.amplitude + H * 0.05;
+    tgt.yaw = Math.sin(time * 0.6) * 0.35 * P.amplitude; tgt.pitch = Math.sin(time * 0.9 + 1) * 0.06 * P.amplitude; }
+  else if (P.mode === 'auto') { autoYaw += dt * 0.6 * P.vitesse; tgt.yaw = autoYaw; tgt.pitch = 0; tgt.y = 0; }
+  const k = P.inertie <= 0.001 ? 1 : 1 - Math.exp(-dt / (0.02 + P.inertie * 0.45));     // inertie = temps de rattrapage
+  cur.yaw += (tgt.yaw - cur.yaw) * k; cur.pitch += (tgt.pitch - cur.pitch) * k; cur.y += (tgt.y - cur.y) * k;
+  const pitch = P.da === 'knolling' ? 0 : cur.pitch;
+  pivot.rotation.y = baseYaw + cur.yaw; tilt.rotation.x = pitch; pivot.position.y = H / 2 + cur.y;
+  if (P.da === 'sequence') { seqT += dt;
+    for (const it of seqItems) { it.p.rotation.y = baseYaw + cur.yaw; it.t.rotation.x = pitch; it.p.position.y = H / 2 + cur.y;
+      const s = reduce ? 1 : smooth((seqT * 1.6 - it.p.userData.delay)); it.p.scale.setScalar(Math.max(s, 0.001)); } }
+  if (P.da === 'knolling') for (const o of knolItems) o.rotation.y = o.userData.yaw + cur.yaw * 0.3;
+  // caméra
+  const kc = reduce ? 1 : 1 - Math.exp(-dt / 0.38);
+  camCur.pos.lerp(camTgt.pos, kc); camCur.look.lerp(camTgt.look, kc);
+  camera.position.copy(camCur.pos); camera.lookAt(camCur.look);
+  if (P.da === 'technique') { const u = dimGroup.userData, v = new THREE.Vector3();
+    for (const [id, pt] of [['dim-h', u.h], ['dim-w', u.w]]) { v.copy(pt); tilt.localToWorld(v); v.project(camera);
+      $(id).style.transform = `translate(calc(${((v.x + 1) / 2 * innerWidth).toFixed(1)}px + ${id === 'dim-h' ? 28 : 0}px), calc(${((1 - v.y) / 2 * innerHeight).toFixed(1)}px + ${id === 'dim-w' ? 16 : 0}px)) translate(-50%,-50%)`; } }
+}
+
+function render() {
+  if (P.da === 'xerox') { renderer.setRenderTarget(rt); renderer.render(scene, camera); renderer.setRenderTarget(null); renderer.render(quadScene, quadCam); }
+  else renderer.render(scene, camera);
+}
+let frames = 0, fpsT = 0;
+function loop(now) {
+  const dt = Math.min((now - t0) / 1000, 0.05); t0 = now;
+  if (ready) { update(dt); render(); }
+  frames++; fpsT += dt; if (fpsT >= 0.5) { $('fps').textContent = Math.round(frames / fpsT) + ' i/s'; frames = 0; fpsT = 0; }
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+// --- panneau
+function hint() { $('hint').textContent = HINTS_DA[P.da] + ' ' + HINTS[P.mode] + (reduce && (P.mode === 'auto' || P.mode === 'flottement') ? ' (Votre système demande de réduire les animations : sur le site, ce mode devrait rester à l\'arrêt.)' : ''); }
+function setDA(da, first) {
+  if (P.da === 'technique' && da !== 'technique') setTechnique(false);
+  P.da = da; document.documentElement.dataset.da = da;
+  document.querySelectorAll('#das button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.da === da));
+  seqGroup.visible = da === 'sequence'; knolGroup.visible = da === 'knolling'; pivot.visible = da !== 'knolling';
+  if (da === 'sequence') { seqT = 0; for (const it of seqItems) it.p.scale.setScalar(0.001); }
+  if (da === 'technique') { $('load')?.remove(); setTechnique(true); }
+  $('row-trame').hidden = da !== 'xerox';
+  scene.background = da === 'xerox' ? new THREE.Color(BG[P.bg]) : null;
+  if (first) { framing(); camCur.pos.copy(camTgt.pos); camCur.look.copy(camTgt.look); }
+  applyBg(); resize(); hint();
+}
+function setMode(m) {
+  P.mode = m; document.body.classList.toggle('scroll', m === 'scroll'); document.body.classList.toggle('drag', m === 'glisser');
+  document.querySelectorAll('#modes button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.m === m));
+  if (m !== 'scroll') scrollTo(0, 0);
+  tgt.yaw = cur.yaw = ((cur.yaw + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI; autoYaw = cur.yaw; vel = 0;
+  resize(); hint();
+}
+function applyBg() {
+  const bg = P.bg, dark = bg === 'noir';
+  document.documentElement.style.setProperty('--bg', BG[bg]); document.documentElement.dataset.bg = bg;
+  ground.material.opacity = dark ? 0.5 : bg === 'violet' ? 0.3 : 0.2;
+  flatMat.color.set(BG[bg]); edgeMat.color.set(INK[bg]); hullMat.uniforms.color.value = srgb(INK[bg]); logoMat.color.set(bg === 'violet' ? PAL.blanc : PAL.violet); dimMat.color.set(bg === 'violet' ? PAL.blanc : PAL.violet);
+  htMat.uniforms.ink.value = srgb(INK[bg]); htMat.uniforms.paper.value = srgb(BG[bg]); htMat.uniforms.invert.value = dark || bg === 'violet' ? 1 : 0;
+  if (P.da === 'xerox') scene.background = new THREE.Color(BG[bg]);
+  document.querySelectorAll('#fonds button').forEach((x) => x.setAttribute('aria-pressed', x.dataset.bg === bg));
+}
+$('das').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b && ready) setDA(b.dataset.da); });
+$('modes').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) setMode(b.dataset.m); });
+for (const id of ['vitesse', 'amplitude', 'inertie', 'trame']) {
+  $(id).addEventListener('input', (e) => { P[id] = +e.target.value; $('o-' + id).textContent = P[id].toFixed(id === 'trame' ? 1 : 2).replace('.', ',');
+    if (id === 'trame') htMat.uniforms.cell.value = P.trame * renderer.getPixelRatio(); });
+}
+htMat.uniforms.cell.value = P.trame * renderer.getPixelRatio();
+$('fonds').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; P.bg = b.dataset.bg; applyBg(); });
+$('toggle').addEventListener('click', () => { const closed = document.body.classList.toggle('closed'); $('toggle').setAttribute('aria-expanded', !closed);
+  $('toggle').textContent = closed ? 'Réglages' : 'Fermer'; });
+if (innerWidth >= 700) document.body.classList.remove('closed');
+applyBg(); setMode('glisser');
+</script>
+</body>
+</html>
